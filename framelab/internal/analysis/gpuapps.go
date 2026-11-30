@@ -138,7 +138,6 @@ var gpuSuggest = map[string]string{
 	"discord.exe":             "chat / voice (its folder changes with each update)",
 	"discordptb.exe":          "chat / voice",
 	"discordcanary.exe":       "chat / voice",
-	"claude.exe":              "desktop app",
 	"spotify.exe":             "music",
 	"ms-teams.exe":            "chat / calls",
 	"teams.exe":               "chat / calls",
