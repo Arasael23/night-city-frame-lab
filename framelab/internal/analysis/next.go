@@ -135,10 +135,10 @@ func metricOf(key string) (metricDef, bool) {
 func MetricValue(r *Result, key string) (float64, bool) {
 	k := r.KPI
 	per10 := func(n int) (float64, bool) {
-		if k.DurationS <= 0 {
+		if k.SpikeSpanS() <= 0 {
 			return 0, false
 		}
-		return float64(n) / (k.DurationS / 600), true
+		return float64(n) / (k.SpikeSpanS() / 600), true
 	}
 	count := func(f func(s *Spike) bool) int {
 		n := 0
@@ -271,8 +271,12 @@ func VerdictLine(r *Result) string {
 	k := r.KPI
 	var b strings.Builder
 	rate := 0.0
-	if k.DurationS > 0 {
-		rate = float64(k.Spikes) / (k.DurationS / 600)
+	if k.SpikeSpanS() > 0 {
+		rate = float64(k.Spikes) / (k.SpikeSpanS() / 600)
+	}
+	of := playTime(k.DurationS) + " of play"
+	if k.FocusS > 0 { // 2.5.4: only the marked parts count
+		of = playTime(k.FocusS) + " of marked play"
 	}
 	switch {
 	case r.Crash != nil:
@@ -280,13 +284,13 @@ func VerdictLine(r *Result) string {
 	case k.DurationS < 30:
 		b.WriteString("Under half a minute of play recorded: too short to judge.")
 	case k.Spikes == 0:
-		fmt.Fprintf(&b, "Smooth: no stutters in %s of play.", playTime(k.DurationS))
+		fmt.Fprintf(&b, "Smooth: no stutters in %s.", of)
 	case rate < 5 || k.Spikes <= 2:
-		fmt.Fprintf(&b, "Smooth: %d stutter%s in %s of play.", k.Spikes, plural(k.Spikes), playTime(k.DurationS))
+		fmt.Fprintf(&b, "Smooth: %d stutter%s in %s.", k.Spikes, plural(k.Spikes), of)
 	case rate < 20:
-		fmt.Fprintf(&b, "Some stutter: %d in %s of play (%.0f per 10 minutes).", k.Spikes, playTime(k.DurationS), rate)
+		fmt.Fprintf(&b, "Some stutter: %d in %s (%.0f per 10 minutes).", k.Spikes, of, rate)
 	default:
-		fmt.Fprintf(&b, "Rough: %d stutters in %s of play (%.0f per 10 minutes).", k.Spikes, playTime(k.DurationS), rate)
+		fmt.Fprintf(&b, "Rough: %d stutters in %s (%.0f per 10 minutes).", k.Spikes, of, rate)
 	}
 	for _, w := range r.Warnings {
 		if strings.Contains(w, "no markers from the game") && k.Spikes > 0 {

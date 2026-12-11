@@ -103,7 +103,7 @@ func advise(r *Result) []Advice {
 			out[len(out)-1].Do = d
 		}
 	}
-	mins := math.Max(k.DurationS/60, 0.1)
+	mins := math.Max(k.SpikeSpanS()/60, 0.1) // 2.5.4: the marked parts when only those count
 	count := func(f func(s *Spike) bool) (n int, worst float64) {
 		for i := range r.Spikes {
 			if f(&r.Spikes[i]) {
@@ -830,9 +830,9 @@ func advise(r *Result) []Advice {
 
 	// ---- overall
 	if k.Spikes == 0 {
-		add("good", "No stutters over the spike limit", fmt.Sprintf("%.0f min of play without a frame over %.0f ms.", mins, k.SpikeMs))
+		add("good", "No stutters over the spike limit", fmt.Sprintf("%.0f min of %splay without a frame over %.0f ms.", mins, markedWord(k), k.SpikeMs))
 	} else if float64(k.Spikes)/mins < 0.5 {
-		add("good", fmt.Sprintf("Few stutters: %d in %.0f min of play", k.Spikes, mins), "")
+		add("good", fmt.Sprintf("Few stutters: %d in %.0f min of %splay", k.Spikes, mins, markedWord(k)), "")
 	}
 
 	order := map[string]int{"crash": -2, "hw": -1, "fix": 0, "try": 1, "info": 2, "good": 3}

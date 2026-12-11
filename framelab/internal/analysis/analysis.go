@@ -64,6 +64,22 @@ type Result struct {
 	ScriptFns      *FnReport       `json:"script_fns,omitempty"`       // the costliest mod REDscript functions, overall and per route (2.5E Optimise)
 }
 
+// SpikeSpanS: the play time the spikes were counted in: the parts marked with F11 when only those
+// count (2.5.4), else all of the play.
+func (k KPI) SpikeSpanS() float64 {
+	if k.FocusS > 0 {
+		return k.FocusS
+	}
+	return k.DurationS
+}
+
+func markedWord(k KPI) string {
+	if k.FocusS > 0 {
+		return "marked "
+	}
+	return ""
+}
+
 type KPI struct {
 	DurationS      float64 `json:"duration_s"` // gameplay time (loading screens and menus left out when the markers are there)
 	SessionS       float64 `json:"session_s"`  // the whole recording
@@ -76,6 +92,8 @@ type KPI struct {
 	Low01Fps       float64 `json:"low01_fps"`
 	DisplayedFps   float64 `json:"displayed_fps"` // includes frame generation
 	Spikes         int     `json:"spikes"`
+	SpikesOutside  int     `json:"spikes_outside,omitempty"` // spikes outside the parts marked with F11, left out of the spikes, causes and advice (2.5.4)
+	FocusS         float64 `json:"focus_s,omitempty"`        // seconds in the parts marked with F11 when only those count (2.5.4): the spike rates use it
 	SpikeMs        float64 `json:"spike_ms"`
 	GpuBoundPct    float64 `json:"gpu_bound_pct"` // -1 = unknown
 	VramPeakMB     float64 `json:"vram_peak_mb"`
@@ -281,7 +299,7 @@ func (d *data) unixToQpc(u float64) int64 { return d.anchorQ + int64((u-d.anchor
 
 // ResultVersion goes up when the analysis gains something new; older analysis.json files are
 // rebuilt when a session is opened (if its recording is still there).
-const ResultVersion = 11 // 3: L-shape (2.5); 4: read times / reloaded files (2.31); 5: Do this next, did it help (2.5); 6-7: test routes (2.5); 8: game options (2.5); 9: cost per script function (2.5E); 10: menu spikes (2.5); 11: frames.bin for the numbers of a part (2.5.2)
+const ResultVersion = 12 // 3: L-shape (2.5); 4: read times / reloaded files (2.31); 5: Do this next, did it help (2.5); 6-7: test routes (2.5); 8: game options (2.5); 9: cost per script function (2.5E); 10: menu spikes (2.5); 11: frames.bin for the numbers of a part (2.5.2); 12: spikes only from the F11 parts when there are any (2.5.4)
 
 // Run analyses the session folder and writes analysis.json.
 func Run(dir string, env Env) (*Result, error) {
@@ -1234,6 +1252,25 @@ func Run(dir string, env Env) (*Result, error) {
 		if m.Kind == "mark" {
 			markQ = append(markQ, t0+int64(m.T*d.freq))
 		}
+	}
+
+	// 2.5.4: when parts are marked with F11, the spikes, what caused them and the advice come from
+	// those parts only (starting the game and loading in are not what the player wants looked at).
+	// Test recordings for Optimise keep the whole run, like their script times.
+	if len(focus) > 0 && (d.meta == nil || !d.meta.Test) {
+		var kept []spk
+		for _, s := range spks {
+			if inFocus(s.q0, s.q1) {
+				kept = append(kept, s)
+			}
+		}
+		res.KPI.SpikesOutside = len(spks) - len(kept)
+		spks = kept
+		res.KPI.Spikes = len(spks)
+		for _, f := range focus {
+			res.KPI.FocusS += float64(f[1]-f[0]) / d.freq
+		}
+		res.KPI.FocusS = round2(res.KPI.FocusS)
 	}
 
 	for i, s := range spks {

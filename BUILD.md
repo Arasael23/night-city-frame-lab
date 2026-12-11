@@ -1,4 +1,4 @@
-# Building Night City Frame Lab 2.5.3 and 2.5.3E
+# Building Night City Frame Lab 2.5.4 and 2.5.4E
 
 The release is cross-compiled on Linux. On Windows, use WSL with Ubuntu 24.04 and follow the same steps.
 
@@ -28,8 +28,8 @@ and `out/HitchRecorder.dll`, and prints their SHA-256:
 
 | File | SHA-256 |
 |---|---|
-| NightCityFrameLab.exe (2.5) | `c22d2cffc366b22ed4e58937cabefecc03c0cacb56cb3c1a8116559bcf2e1f85` |
-| E/NightCityFrameLab.exe (2.5E) | `2ead15a4a30a9b2477a6d8a0bd8685e35c23c7f0c920838e8dd9e7e373111189` |
+| NightCityFrameLab.exe (2.5) | `b9edad8db16a77da20325f1415edfd9f6d049512445476f085ddbf795d851dcf` |
+| E/NightCityFrameLab.exe (2.5E) | `eb708c42df019335ef292fb2d3570d1f131f89065e77bffcf7bc1d19313edcc1` |
 | GPU check.exe | `6608b5a3c26e8587d33148822612037f00277c2f786f0cd834b9c79349346d72` |
 | HitchRecorder.dll | `68a50bc937df5b91da07aa0537aa08cc6170e457a1ce018ccaf93e14c29b653d` |
 
@@ -82,8 +82,8 @@ This gives the two downloads (file times are fixed so the zips are reproducible)
 
 | Zip | SHA-256 |
 |---|---|
-| `out/Night City Frame Lab 2.5.3.zip` (Frame Lab 2.5) | `62f58c25ec6b0be5a870fb320a6866404a7f4363c96484be5ca90950c21bc22a` |
-| `out/Night City Frame Lab 2.5.3E.zip` (Frame Lab 2.5E) | `09982a6b3a7be8d63d524a24010f2ced9db2ea64676da61d375acd5df12f6779` |
+| `out/Night City Frame Lab 2.5.4.zip` (Frame Lab 2.5) | `3630124ede724eba32c8010fc62e715e195ae523e9e15c491866117848843329` |
+| `out/Night City Frame Lab 2.5.4E.zip` (Frame Lab 2.5E) | `5efb3fa3421638f5216b0ea9fd0dbd4f842f7784da2902a5794758acb532dc50` |
 
 Each zip has its edition's exe and README (`release/README.txt` or `release/README-E.txt`); only 2.5E has
 `components\FrameLabOptions` and `components\WolvenKit`.

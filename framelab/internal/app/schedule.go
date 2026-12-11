@@ -718,7 +718,7 @@ func (s *Server) schedStatusLocked(b BuildCfg) *SchedStatus {
 	sc := s.loadSchedule(b.Name)
 	if sc == nil {
 		st.Step, st.Locked, st.Tip = "start", true, analysis.RouteTip
-		st.Why = "Optimise is locked until the build has been measured: start the test round."
+		st.Why = "Optimise is locked until the build has been measured. Press Start the test round in Optimise: sessions recorded before that don't count."
 		for _, d := range analysis.LoadRoutes(s.routesPath()) {
 			st.Routes = append(st.Routes, SchedRoute{Def: d})
 		}
@@ -1091,6 +1091,11 @@ func (s *Server) schedLock(i int) error {
 
 // schedOpen: the build analysis may run (every route is recorded and the conflict check is done)
 func (s *Server) schedOpen(i int) error {
+	// 2.5.4: 2.5 has no Optimise schedule (no test round to start there), so its Check this build is
+	// never held back by one; only 2.5E's analysis waits for the measured build.
+	if !Experimental {
+		return nil
+	}
 	st, err := s.scheduleStatus(i)
 	if err != nil {
 		return err

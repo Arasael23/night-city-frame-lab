@@ -27,6 +27,8 @@ const GROUPS = {
 const gcol = (g) => css((GROUPS[g] || GROUPS.unexplained).color);
 // 2.5: the session keys can be changed in Settings. KEYS: the current ones; repKeys: the ones a recorded session used.
 const KEYS = () => (S.state && S.state.keys) || { felt: 'F10', mark: 'F11' };
+// 2.5.4: when only the F11 parts count, spike rates are per time in those parts
+const spikeSpanS = (k) => (k && (k.focus_s || k.duration_s)) || 0;
 const repKeys = (r) => ({ felt: (r && r.meta && r.meta.felt_key) || 'F10', mark: (r && r.meta && r.meta.mark_key) || 'F11' });
 
 const S = { state: null, sessions: [], cur: null, curId: null, spikeSel: null, tab: 'start', charts: [], modSort: 'score', modFilter: '', cmpIds: null, cmpData: {}, settingsDirty: false };
@@ -383,7 +385,7 @@ async function renderStart() {
   }
   const r = S.startRes, k = r.kpi || {}, m = r.meta;
   const when = new Date(m.created), mins = (k.duration_s || 0) / 60;
-  const per10 = k.duration_s ? (k.spikes || 0) / (k.duration_s / 600) : 0;
+  const per10 = spikeSpanS(k) ? (k.spikes || 0) / (spikeSpanS(k) / 600) : 0;
   html = '<div class="start">' + head(`<div class="st-meta"><span>${esc(b.name.toUpperCase())} · ${esc(when.toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase())} · ${esc(fmt.dur(k.duration_s).toUpperCase())} OF PLAY</span><a data-go="sessions">Full report</a></div>`);
   if (!st.admin) html += startCard('', 'Start Frame Lab as administrator', 'Without it PresentMon can\'t record frame and GPU timing. Close Frame Lab and start it again: it asks for admin when it starts.', '', 'warn');
   const lowCls = k.low1_fps && k.low1_fps < 40 ? 'bad' : k.low1_fps < 60 ? 'warn' : 'good';
@@ -744,7 +746,7 @@ function renderReport(el, r, reportOnly) {
     <div class="kpi" style="margin-bottom:12px">
       ${kpiBox('median frame', fmt.ms(k.median_ms), fmt.fps(k.avg_fps) + ' avg')}
       ${kpiBox('1% low', fmt.fps(k.low1_fps), '0.1% low ' + fmt.fps(k.low01_fps), lowCls)}
-      ${kpiBox('spikes ≥ ' + k.spike_ms + ' ms', k.spikes, k.spikes && k.duration_s ? (k.spikes / (k.duration_s / 60)).toFixed(1) + ' per minute' : '', k.spikes > 0 ? 'warn' : 'good')}
+      ${kpiBox('spikes ≥ ' + k.spike_ms + ' ms', k.spikes, k.spikes && spikeSpanS(k) ? (k.spikes / (spikeSpanS(k) / 60)).toFixed(1) + ' per minute' + (k.focus_s ? ' in ' + esc(RK.mark) + ' parts' : '') : '', k.spikes > 0 ? 'warn' : 'good')}
       ${kpiBox('stutter', k.stutter_pct != null ? k.stutter_pct.toFixed(2) + '%' : '–', 'frames over 2.5× the average' + (k.frame_sd_ms != null ? ' · spread ' + fmt.ms(k.frame_sd_ms) : ''), k.stutter_pct >= 0.5 ? 'warn' : '')}
       ${k.input_lag_ms ? kpiBox('input lag', fmt.ms(k.input_lag_ms), 'input to screen, median') : ''}
       ${k.cpu_temp_max ? kpiBox('CPU temp max', k.cpu_temp_max.toFixed(0) + ' °C', '', k.cpu_temp_max >= 90 ? 'warn' : '') : ''}
@@ -789,7 +791,8 @@ function renderReport(el, r, reportOnly) {
   const tot = cs.reduce((a, c) => a + c.count, 0) || 1;
   $('#r-causes', el).innerHTML = cs.length ? `<div class="bar" style="margin-bottom:10px">${cs.map(c => `<div style="width:${c.count / tot * 100}%;background:${gcol(c.group)}"></div>`).join('')}</div>
     <table>${cs.map(c => `<tr><td><span class="swatch" style="background:${gcol(c.group)}"></span>${esc(c.cause)}</td><td class="n">${c.count}</td><td class="n">${c.pct.toFixed(0)}%</td><td class="n dim" style="white-space:nowrap">${(c.total_ms / 1000).toFixed(1)} s</td></tr>`).join('')}</table>` :
-    '<div class="dim">No spikes over ' + k.spike_ms + ' ms. Smooth run.</div>';
+    '<div class="dim">No spikes over ' + k.spike_ms + ' ms' + (k.spikes_outside ? ' in the parts marked with ' + esc(RK.mark) : '') + '. Smooth run.</div>';
+  if (k.spikes_outside) $('#r-causes', el).insertAdjacentHTML('beforeend', `<div class="dim small" style="margin-top:8px">Only the parts marked with ${esc(RK.mark)} count here: ${k.spikes_outside} spike${k.spikes_outside > 1 ? 's' : ''} outside them ${k.spikes_outside > 1 ? 'are' : 'is'} left out.</div>`);
 
   // spikes list
   const sp = r.spikes || [];
@@ -1068,9 +1071,10 @@ async function showRangeStats(el, r, key, a, b, views) {
   const st = rangeStats(F, a, b, only);
   if (!st) { box.innerHTML = '<b>' + what + '</b> <span class="dimmer">· ' + when + ' · no play here (loading screens and menus are left out)</span>'; return; }
   const sp = (r.spikes || []).filter(s => s.t >= a && s.t <= b && (!only || only.some(f => s.t >= f[0] && s.t <= f[1]))).length;
+  const f11 = !!(r.kpi && r.kpi.focus_s) && key !== 'mark'; // 2.5.4: the report's spikes are the F11 parts' only
   box.innerHTML = '<b>' + what + '</b> <span class="dimmer">· ' + when + ' · ' + fmt.dur(st.playS) + ' of play</span> · '
     + '<b>' + fmt.fps(st.avgFps) + '</b> avg · median ' + fmt.ms(st.median) + ' · 1% low <b>' + fmt.fps(st.low1) + '</b> · 0.1% low ' + fmt.fps(st.low01)
-    + ' · ' + sp + (sp === 1 ? ' spike' : ' spikes') + (st.playS >= 60 && sp ? ' (' + (sp / (st.playS / 60)).toFixed(1) + ' per minute)' : '') + ' · stutter ' + st.stutter.toFixed(2) + '%';
+    + ' · ' + sp + (sp === 1 ? ' spike' : ' spikes') + (f11 ? ' in ' + esc(RK.mark) + ' parts' : (st.playS >= 60 && sp ? ' (' + (sp / (st.playS / 60)).toFixed(1) + ' per minute)' : '')) + ' · stutter ' + st.stutter.toFixed(2) + '%';
 }
 
 function drawCharts(el, r) {
@@ -1574,7 +1578,7 @@ async function renderCompare() {
     return `<td class="n">${f(v)}<div class="delta ${cls} small">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</div></td>`;
   };
   const metric = (label, get, f, lowerBetter) => { const vals = R.map(get); return `<tr><td>${label}</td>${vals.map((v, i) => cell(v, vals[0], f, lowerBetter, i)).join('')}</tr>`; };
-  const perMin = (k) => k.duration_s ? k.spikes / (k.duration_s / 60) : null;
+  const perMin = (k) => spikeSpanS(k) ? k.spikes / (spikeSpanS(k) / 60) : null;
   const lsAt = (r, p) => { const q = (r.lshape || []).find(x => Math.abs(x[0] - p) < 1e-9); return q ? q[1] : null; };
   // noise check against the baseline (30 s stretches of play)
   const bstat = (bl, key) => { const v = (bl || []).map(b => b[key]).filter(x => isFinite(x) && x > 0); const k = v.length; if (k < 3) return null; const m = v.reduce((a, b) => a + b, 0) / k; const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) * (b - m), 0) / (k - 1)); return { m, se: sd / Math.sqrt(k) }; };

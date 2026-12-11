@@ -65,8 +65,10 @@ Record a session
   1. Record: pick the build, press Start session (game closed).
   2. Start the game and play. Everything records by itself until you quit.
   3. F11 starts and ends a mark around a part that stutters: script time per mod (REDscript and
-     CET) is measured inside the marked parts. F10 whenever you feel a stutter: the report shows
-     what happened in the 2 seconds before. Both keys can be changed in Settings.
+     CET) is measured inside the marked parts, and once you mark a part the stutters, their causes
+     and the advice come from the marked parts only (starting the game and loading in are left out).
+     F10 whenever you feel a stutter: the report shows what happened in the 2 seconds before. Both
+     keys can be changed in Settings.
   4. Quit the game. Frame Lab collects everything, takes its parts out of the game and opens the
      report.
 

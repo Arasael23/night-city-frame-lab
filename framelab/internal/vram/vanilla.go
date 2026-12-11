@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 
+	"framelab/internal/gamefs"
 	"framelab/internal/modmap"
 )
 
@@ -83,8 +84,10 @@ func loadVanilla(game string) *vanilla {
 
 // checkArchive: every piece of data the table points at has to be inside the file. A download that
 // was cut off or a disk error leaves an archive the game can't read (or crashes on).
+// 2.5.4: the size comes through gamefs like the file table does, so an archive MO2 keeps in its own
+// mods folder is found there (with os.Stat every MO2 archive counted as broken).
 func checkArchive(path string, segs []modmap.Seg) error {
-	fi, err := os.Stat(path)
+	fi, err := gamefs.Stat(path)
 	if err != nil {
 		return err
 	}
