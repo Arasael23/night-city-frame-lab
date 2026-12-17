@@ -46,6 +46,15 @@ func (x *Index) upload(i int) upload {
 	return upload{int(n), int(fid), v}
 }
 
+// hasCode: the index files the mod as one with code of its own (class "logic", sure or likely), not assets only (2.5.5).
+func (x *Index) hasCode(id int) bool {
+	if x == nil {
+		return false
+	}
+	m := x.Mods[strconv.Itoa(id)]
+	return len(m) > 1 && strings.HasPrefix(m[1], "logic")
+}
+
 // ModName: the Nexus name of a mod, or "".
 func (x *Index) ModName(id int) string {
 	if x == nil {

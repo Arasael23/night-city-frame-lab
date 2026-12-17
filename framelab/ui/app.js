@@ -384,7 +384,7 @@ async function renderStart() {
     if (S.tab !== 'start') return;
   }
   const r = S.startRes, k = r.kpi || {}, m = r.meta;
-  const when = new Date(m.created), mins = (k.duration_s || 0) / 60;
+  const when = new Date(m.created);
   const per10 = spikeSpanS(k) ? (k.spikes || 0) / (spikeSpanS(k) / 600) : 0;
   html = '<div class="start">' + head(`<div class="st-meta"><span>${esc(b.name.toUpperCase())} · ${esc(when.toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase())} · ${esc(fmt.dur(k.duration_s).toUpperCase())} OF PLAY</span><a data-go="sessions">Full report</a></div>`);
   if (!st.admin) html += startCard('', 'Start Frame Lab as administrator', 'Without it PresentMon can\'t record frame and GPU timing. Close Frame Lab and start it again: it asks for admin when it starts.', '', 'warn');
@@ -1566,7 +1566,7 @@ async function renderCompare() {
   if (S.cmpIds !== ids || S.tab !== 'compare') return; // changed while loading
   (S.cmpCharts || []).forEach(u => u.destroy());
   S.cmpCharts = [];
-  const n = R.length, A = R[0];
+  const A = R[0];
   const head = (extra) => `<tr><th></th>${R.map((r, i) => `<th class="n" title="${esc(r.meta.title || r.meta.id)}">${cmpTag(i)}</th>`).join('')}${extra || ''}</tr>`;
   const better = (d, lowerBetter) => d === 0 ? '' : (lowerBetter ? d < 0 : d > 0) ? 'better' : 'worse';
   // value + change against the baseline

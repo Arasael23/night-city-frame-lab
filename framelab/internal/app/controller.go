@@ -652,6 +652,13 @@ func (c *Controller) finish(a *armedFile, hitchBin string) {
 		} else {
 			c.logf("warn", "Could not copy the engine recording: %v", err)
 		}
+	} else if a.Hitch {
+		// 2.5.5: say so, and why when RED4ext's own log tells
+		why := "most often RED4ext isn't installed in this build or isn't made for this game version"
+		if line := logTrouble(filepath.Join(a.Game, "red4ext", "logs"), "red4ext"); line != "" {
+			why = "RED4ext's log: " + line
+		}
+		c.logf("warn", "No engine recording: HitchRecorder didn't run this time (%s).", why)
 	}
 	// the game's markers: Frame Lab's CET mod writes its own log (2.5), the older script goes through CET's log
 	if a.Markers {

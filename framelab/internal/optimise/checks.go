@@ -133,8 +133,13 @@ func (c *checker) missingFrameworks() {
 	// Codeware: scripts that import it
 	for _, f := range c.files {
 		if f.kind == "REDscript" && strings.HasSuffix(f.low, ".reds") && f.size < 2<<20 {
-			if b, err := gamefs.ReadFile(filepath.Join(c.o.Game, filepath.FromSlash(f.rel))); err == nil && reImportCW.Match(b) {
-				need["Codeware"] = append(need["Codeware"], c.nameOf(f.owner))
+			if b, err := gamefs.ReadFile(filepath.Join(c.o.Game, filepath.FromSlash(f.rel))); err == nil {
+				for _, mod := range hardImports(b) { // 2.5.5: an import under @if(...) doesn't need Codeware
+					if mod == "Codeware" || strings.HasPrefix(mod, "Codeware.") {
+						need["Codeware"] = append(need["Codeware"], c.nameOf(f.owner))
+						break
+					}
+				}
 			}
 		}
 	}
@@ -163,12 +168,87 @@ func (c *checker) missingFrameworks() {
 }
 
 var (
-	reImportCW = regexp.MustCompile(`(?m)^\s*import\s+Codeware`)
-	reModule   = regexp.MustCompile(`(?m)^\s*module\s+([\w.]+)`)
-	reImport   = regexp.MustCompile(`(?m)^\s*import\s+(\w+(?:\.\w+)*)(\.\*|\.\{[^}]*\})?`)
-	reSoftImp  = regexp.MustCompile(`@if\(ModuleExists\("([\w.]+)"\)\)`)
-	reSoftLine = regexp.MustCompile(`@if\(ModuleExists\("[\w.]+"\)\)\s*\n\s*import[^\n]*`)
+	reModule       = regexp.MustCompile(`(?m)^\s*module\s+([\w.]+)`)
+	reImportLine   = regexp.MustCompile(`^import\s+(\w+(?:\.\w+)*)(\.\*|\.\{[^}]*\})?`)
+	reBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 )
+
+// hardImports: the modules a script always imports (2.5.5). An import right under an @if(...) annotation
+// compiles only when that condition holds, whatever the condition is (ModuleExists, &&, !, ...), with
+// blank or comment lines between or on the same line, so it is optional and left out. Imports inside
+// comments are not code. "import Module.Name.Type" counts as the module everything before the type.
+func hardImports(src []byte) []string {
+	src = reBlockComment.ReplaceAllFunc(src, func(b []byte) []byte { // keep the line breaks
+		return bytes.Repeat([]byte("\n"), bytes.Count(b, []byte("\n")))
+	})
+	var out []string
+	under := false // the last line that was code was an @if(...) annotation on its own
+	open := ""     // an @if condition that goes on over more lines, so far
+	ended := func(rest string) {
+		rest = strings.TrimSpace(rest)
+		under = rest == "" || strings.HasPrefix(rest, "//") // "@if(...) import X" on one line is optional too
+	}
+	for _, line := range strings.Split(string(src), "\n") {
+		l := strings.TrimSpace(line)
+		if open != "" {
+			open += " " + l
+			if rest, ok := afterParens(open); ok {
+				open = ""
+				ended(rest)
+			}
+			continue
+		}
+		if l == "" || strings.HasPrefix(l, "//") {
+			continue
+		}
+		if c := strings.TrimSpace(strings.TrimPrefix(l, "@if")); strings.HasPrefix(l, "@if") && strings.HasPrefix(c, "(") {
+			if rest, ok := afterParens(c); ok {
+				ended(rest)
+			} else {
+				open = c
+			}
+			continue
+		}
+		if strings.HasPrefix(l, "import") && !under {
+			if m := reImportLine.FindStringSubmatch(l); m != nil {
+				mod := m[1]
+				if m[2] == "" {
+					if i := strings.LastIndex(mod, "."); i > 0 {
+						mod = mod[:i]
+					}
+				}
+				out = append(out, mod)
+			}
+		}
+		under = false
+	}
+	return out
+}
+
+// afterParens: what follows the parenthesis group s starts with; false when it isn't closed on this line.
+func afterParens(s string) (string, bool) {
+	depth, inStr := 0, false
+	for i := 0; i < len(s); i++ {
+		switch ch := s[i]; {
+		case inStr:
+			if ch == '\\' {
+				i++
+			} else if ch == '"' {
+				inStr = false
+			}
+		case ch == '"':
+			inStr = true
+		case ch == '(':
+			depth++
+		case ch == ')':
+			depth--
+			if depth == 0 {
+				return s[i+1:], true
+			}
+		}
+	}
+	return "", false
+}
 
 // ---- REDscript: a module a script imports that no installed script declares
 func (c *checker) modules() {
@@ -186,14 +266,7 @@ func (c *checker) modules() {
 		for _, m := range reModule.FindAllSubmatch(b, -1) {
 			decl[string(m[1])] = true
 		}
-		hard := reSoftLine.ReplaceAll(b, nil) // imports inside @if(ModuleExists(...)) are optional
-		for _, m := range reImport.FindAllSubmatch(hard, -1) {
-			mod := string(m[1])
-			if len(m[2]) == 0 { // import Module.Name.Type: the module is everything before the type
-				if i := strings.LastIndex(mod, "."); i > 0 {
-					mod = mod[:i]
-				}
-			}
+		for _, mod := range hardImports(b) { // imports under @if(...) are optional (2.5.5: any condition)
 			imps = append(imps, imp{mod, f.owner})
 		}
 	}
@@ -323,7 +396,9 @@ func (c *checker) requirements() {
 	var maybeLinks []Link
 	for _, id := range ids {
 		by := uniq(missing[id].by)
-		if x.dependents[id] >= 20 && missing[id].logic && !hasModules[id] { // asset mods list photo / appearance tools that are optional for them
+		// asset mods list photo / appearance tools that are optional for them; 2.5.5: and a texture, body or
+		// mesh library is never "needed" either (without it a mod looks different, it doesn't break)
+		if x.dependents[id] >= 20 && missing[id].logic && !hasModules[id] && x.hasCode(id) {
 			c.add(Finding{Severity: "medium", Kind: "requirement_missing", Title: x.ModName(id) + " isn't installed, and " + list(by, 3) + " need" + sIf(len(by) == 1) + " it",
 				Detail: fmt.Sprintf("%s is a library %d mods on Nexus build on; without it %s may not work.", x.ModName(id), x.dependents[id], list(by, 3)),
 				Mods:   by, Links: []Link{link(x.ModName(id), id)}})

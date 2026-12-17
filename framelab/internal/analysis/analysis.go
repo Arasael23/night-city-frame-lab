@@ -3,6 +3,7 @@ package analysis
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -363,7 +364,7 @@ func Run(dir string, env Env) (*Result, error) {
 	// ---- capture windows (QPC)
 	windows := d.captureWindows()
 	if len(windows) == 0 {
-		return nil, fmt.Errorf("nothing was recorded in this session")
+		return nil, errors.New(nothingRecorded(dir, d))
 	}
 	t0 := windows[0][0]
 	res.Timeline.T0Qpc = t0
@@ -1908,6 +1909,26 @@ func (d *data) captureWindows() [][2]int64 {
 		w = append(w, [2]int64{d.pmc.Frames[0].Qpc, d.pmc.Frames[len(d.pmc.Frames)-1].Qpc})
 	}
 	return w
+}
+
+// nothingRecorded: why a session has no recording to analyse, recorder by recorder (2.5.5).
+func nothingRecorded(dir string, d *data) string {
+	var why []string
+	if d.hr == nil {
+		if _, err := os.Stat(filepath.Join(dir, FileHitch)); err != nil {
+			why = append(why, "the engine recorder (HitchRecorder) didn't run, most often because RED4ext isn't installed in the build or isn't made for this game version (RED4ext's log in red4ext\\logs says which)")
+		} else {
+			why = append(why, "the engine recording can't be read (the game may have closed while it was being written)")
+		}
+	} else {
+		why = append(why, "the engine recorder ran but saw no frames (the game may not have got past its start)")
+	}
+	if _, err := os.Stat(filepath.Join(dir, FilePresentMon)); err != nil {
+		why = append(why, "PresentMon didn't record (most often because Frame Lab wasn't started as administrator)")
+	} else if d.pmc == nil {
+		why = append(why, "PresentMon saw no frames of the game")
+	}
+	return "nothing was recorded in this session: " + strings.Join(why, "; ")
 }
 
 func (d *data) layerStates(win [][2]int64, marked bool) []LayerState {

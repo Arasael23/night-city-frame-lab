@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const Version = "2.5.4"
+const Version = "2.5.5"
 
 type BuildCfg struct {
 	Name string `json:"name"`
